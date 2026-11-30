@@ -413,6 +413,25 @@
       dangling, and typing a reply instead also clears it (see the submit
       handler below).
     */
+    // Raw inner-SVG markup (Lucide icons, MIT/ISC licensed) for the chat
+    // widget's own buttons -- static, trusted strings we write ourselves,
+    // never derived from user input, so building them via innerHTML here
+    // is the same trust level as the existing typing-indicator markup.
+    var CHAT_ICONS = {
+      dollar: '<path d="M12 3v18"/><path d="M17 5H9.5a1 1 0 000 7h5a1 1 0 010 7H6"/>',
+      clipboard: '<rect width="8" height="4" x="8" y="2" rx="1" ry="1"/><path d="M16 4h2a2 2 0 012 2v14a2 2 0 01-2 2H6a2 2 0 01-2-2V6a2 2 0 012-2h2"/><path d="M12 11h4M12 16h4M8 11h.01M8 16h.01"/>',
+      rotate: '<path d="M3 12a9 9 0 109-9 9.75 9.75 0 00-6.74 2.74L3 8"/><path d="M3 3v5h5"/>',
+      thumbsUp: '<path d="M15 5.88L14 10h5.83a2 2 0 011.92 2.56l-2.33 8A2 2 0 0117.5 22H4a2 2 0 01-2-2v-8a2 2 0 012-2h2.76a2 2 0 001.79-1.11L12 2a3.13 3.13 0 013 3.88z"/><path d="M7 10v12"/>',
+      thumbsDown: '<path d="M9 18.12L10 14H4.17a2 2 0 01-1.92-2.56l2.33-8A2 2 0 016.5 2H20a2 2 0 012 2v8a2 2 0 01-2 2h-2.76a2 2 0 00-1.79 1.11L12 22a3.13 3.13 0 01-3-3.88z"/><path d="M17 14V2"/>',
+      bot: '<path d="M12 8V4H8"/><rect width="16" height="12" x="4" y="8" rx="2"/><path d="M2 14h2M20 14h2M15 13v2M9 13v2"/>',
+      clock: '<circle cx="12" cy="12" r="10"/><path d="M12 6v6l4 2"/>',
+      shield: '<path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 01-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 011-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 011.52 0C14.51 3.81 17 5 19 5a1 1 0 011 1z"/>'
+    };
+    function iconSvg(name) {
+      return '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" ' +
+        'stroke-linecap="round" stroke-linejoin="round" class="btn-icon">' + CHAT_ICONS[name] + '</svg>';
+    }
+
     function addQuickReplies(options, onSelect) {
       if (currentQuickReplyWrap) { currentQuickReplyWrap.remove(); currentQuickReplyWrap = null; }
 
@@ -423,10 +442,11 @@
         (function (opt) {
           var label = typeof opt === "string" ? opt : opt.label;
           var value = typeof opt === "string" ? opt : (opt.value || opt.label);
+          var icon = typeof opt === "string" ? null : opt.icon;
           var btn = document.createElement("button");
           btn.type = "button";
           btn.className = "qr-btn";
-          btn.textContent = label;
+          if (icon) { btn.innerHTML = iconSvg(icon) + " " + label; } else { btn.textContent = label; }
           btn.addEventListener("click", function () {
             wrap.remove();
             if (currentQuickReplyWrap === wrap) currentQuickReplyWrap = null;
@@ -519,10 +539,10 @@
     // start. Each chip's value is the real question sent to askGemini();
     // the label is just the short button text.
     var FAQ_CHIPS = [
-      { label: "💲 Pricing", value: "What are your pricing plans?" },
-      { label: "🤖 What can you build?", value: "What can you build for my business?" },
-      { label: "⏱ How fast?", value: "How fast can you deliver a project?" },
-      { label: "🔒 Is it secure?", value: "Is my data secure?" }
+      { label: "Pricing", value: "What are your pricing plans?", icon: "dollar" },
+      { label: "What can you build?", value: "What can you build for my business?", icon: "bot" },
+      { label: "How fast?", value: "How fast can you deliver a project?", icon: "clock" },
+      { label: "Is it secure?", value: "Is my data secure?", icon: "shield" }
     ];
     function showFaqChips() {
       addQuickReplies(FAQ_CHIPS, function (value) { processUserMessage(value); });
@@ -538,9 +558,9 @@
       row.className = "chat-reactions";
 
       var up = document.createElement("button");
-      up.type = "button"; up.className = "reaction-btn"; up.setAttribute("aria-label", "Good answer"); up.textContent = "👍";
+      up.type = "button"; up.className = "reaction-btn"; up.setAttribute("aria-label", "Good answer"); up.innerHTML = iconSvg("thumbsUp");
       var down = document.createElement("button");
-      down.type = "button"; down.className = "reaction-btn"; down.setAttribute("aria-label", "Not helpful"); down.textContent = "👎";
+      down.type = "button"; down.className = "reaction-btn"; down.setAttribute("aria-label", "Not helpful"); down.innerHTML = iconSvg("thumbsDown");
 
       function disableBoth() { up.disabled = true; down.disabled = true; }
 
@@ -706,25 +726,25 @@
     var pricingActionBtn = document.createElement("button");
     pricingActionBtn.type = "button";
     pricingActionBtn.className = "qa-btn";
-    pricingActionBtn.textContent = "💲 Pricing";
+    pricingActionBtn.innerHTML = iconSvg("dollar") + " Pricing";
     pricingActionBtn.addEventListener("click", function () {
-      addBubble("💲 Pricing", "user");
+      addBubble("Pricing", "user");
       addPricingCards();
     });
 
     var quoteActionBtn = document.createElement("button");
     quoteActionBtn.type = "button";
     quoteActionBtn.className = "qa-btn";
-    quoteActionBtn.textContent = "📝 Get a quote";
+    quoteActionBtn.innerHTML = iconSvg("clipboard") + " Get a quote";
     quoteActionBtn.addEventListener("click", function () {
-      addBubble("📝 Get a quote", "user");
+      addBubble("Get a quote", "user");
       startLeadFlow(null);
     });
 
     var startOverActionBtn = document.createElement("button");
     startOverActionBtn.type = "button";
     startOverActionBtn.className = "qa-btn";
-    startOverActionBtn.textContent = "🔄 Start over";
+    startOverActionBtn.innerHTML = iconSvg("rotate") + " Start over";
     startOverActionBtn.addEventListener("click", startOver);
 
     quickActionsBar.appendChild(pricingActionBtn);
