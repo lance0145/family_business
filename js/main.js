@@ -198,8 +198,53 @@
     var input = chatPanel.querySelector("input");
     var body = chatPanel.querySelector(".chat-panel-body");
 
-    chatBtn.addEventListener("click", function () { chatPanel.classList.toggle("open"); });
+    chatBtn.addEventListener("click", function () { chatPanel.classList.toggle("open"); markChatSeen(); });
     if (closeBtn) closeBtn.addEventListener("click", function () { chatPanel.classList.remove("open"); });
+
+    /* ---------- "Try the demo" nudge: pulsing button + callout bubble ----------
+       Shown once per browser session until the visitor opens the chat or
+       dismisses the callout, so new visits still get nudged but an engaged
+       or already-dismissed visitor isn't nagged again mid-session. */
+    var NUDGE_KEY = "intelliagent-chat-seen";
+    var chatCallout = null;
+
+    function hasSeenChat() {
+      try { return sessionStorage.getItem(NUDGE_KEY) === "1"; } catch (e) { return false; }
+    }
+
+    function markChatSeen() {
+      try { sessionStorage.setItem(NUDGE_KEY, "1"); } catch (e) {}
+      chatBtn.classList.remove("pulse");
+      if (chatCallout) { chatCallout.remove(); chatCallout = null; }
+    }
+
+    function showNudge() {
+      if (hasSeenChat()) return;
+      chatBtn.classList.add("pulse");
+      setTimeout(function () {
+        if (hasSeenChat()) return;
+        chatCallout = document.createElement("div");
+        chatCallout.className = "chat-callout";
+        chatCallout.textContent = "👋 Try our live AI demo — ask me anything!";
+        chatCallout.addEventListener("click", function () {
+          chatPanel.classList.add("open");
+          markChatSeen();
+        });
+
+        var dismissBtn = document.createElement("button");
+        dismissBtn.setAttribute("aria-label", "Dismiss");
+        dismissBtn.textContent = "✕";
+        dismissBtn.addEventListener("click", function (e) {
+          e.stopPropagation();
+          markChatSeen();
+        });
+
+        chatCallout.appendChild(dismissBtn);
+        document.body.appendChild(chatCallout);
+      }, 2500);
+    }
+
+    showNudge();
 
     /*
       This is a scripted demo, not a real AI backend: it matches keywords
