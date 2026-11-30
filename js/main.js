@@ -377,7 +377,7 @@
       return fetch("/.netlify/functions/chat", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ message: text, history: chatHistory })
+        body: JSON.stringify({ message: text, history: chatHistory, page: location.pathname })
       }).then(function (res) {
         if (!res.ok) throw new Error("chat function status " + res.status);
         return res.json();
@@ -512,6 +512,56 @@
       badge.className = "chat-availability";
       badge.textContent = "⚡ Replies in seconds · Available 24/7";
       body.appendChild(badge);
+    }
+
+    // Shown once, right after a fresh greeting (never alongside restored
+    // history -- see restoreChatState) so first-time visitors get a guided
+    // start. Each chip's value is the real question sent to askGemini();
+    // the label is just the short button text.
+    var FAQ_CHIPS = [
+      { label: "💲 Pricing", value: "What are your pricing plans?" },
+      { label: "🤖 What can you build?", value: "What can you build for my business?" },
+      { label: "⏱ How fast?", value: "How fast can you deliver a project?" },
+      { label: "🔒 Is it secure?", value: "Is my data secure?" }
+    ];
+    function showFaqChips() {
+      addQuickReplies(FAQ_CHIPS, function (value) { processUserMessage(value); });
+    }
+
+    // Reactions only appear under real Gemini replies (never the scripted
+    // demoRules fallback) -- logged via the same hidden "chat-log" Netlify
+    // form logUnmatchedQuestion() already posts to, just tagged, so no new
+    // form/HTML is needed anywhere. A 👎 offers a one-click escape hatch
+    // into the real lead flow instead of leaving the visitor stuck.
+    function addReactions(questionText) {
+      var row = document.createElement("div");
+      row.className = "chat-reactions";
+
+      var up = document.createElement("button");
+      up.type = "button"; up.className = "reaction-btn"; up.setAttribute("aria-label", "Good answer"); up.textContent = "👍";
+      var down = document.createElement("button");
+      down.type = "button"; down.className = "reaction-btn"; down.setAttribute("aria-label", "Not helpful"); down.textContent = "👎";
+
+      function disableBoth() { up.disabled = true; down.disabled = true; }
+
+      up.addEventListener("click", function () {
+        disableBoth();
+        logUnmatchedQuestion("[👍] " + questionText);
+        var note = document.createElement("span");
+        note.className = "chat-reactions-note";
+        note.textContent = "Thanks for the feedback!";
+        row.appendChild(note);
+      });
+      down.addEventListener("click", function () {
+        disableBoth();
+        logUnmatchedQuestion("[👎] " + questionText);
+        addQuickReplies(["Talk to a real person"], function () { startLeadFlow(null); });
+      });
+
+      row.appendChild(up);
+      row.appendChild(down);
+      body.appendChild(row);
+      body.scrollTop = body.scrollHeight;
     }
 
     function saveChatState() {
@@ -690,13 +740,16 @@
     // to a different, amnesiac bot every time.
     (function restoreChatState() {
       var saved = loadChatState();
-      if (!saved) return;
+      if (!saved) { showFaqChips(); return; }
 
       if (Array.isArray(saved.history) && saved.history.length) {
         chatHistory = saved.history;
+        addBubble("Welcome back 👋 — picking up where we left off.", "bot");
         for (var i = 0; i < chatHistory.length; i++) {
           addBubble(chatHistory[i].text, chatHistory[i].role === "bot" ? "bot" : "user");
         }
+      } else {
+        showFaqChips();
       }
       if (saved.leadFlow && saved.leadFlow.active) {
         leadFlow = saved.leadFlow;
@@ -706,6 +759,58 @@
         chatPanel.classList.add("open");
       }
     })();
+
+    // Cycles the input's placeholder through example questions whenever
+    // it's empty and unfocused, so the widget feels alive even before
+    // anyone types -- purely cosmetic, no backend cost.
+    var CHAT_PLACEHOLDERS = [
+      "Type a message...",
+      "Ask: How much does a chatbot cost?",
+      "Ask: What services do you offer?",
+      "Ask: How fast can you build this?",
+      "Ask: Is my data secure?"
+    ];
+    var placeholderIndex = 0;
+    setInterval(function () {
+      if (document.activeElement === input || input.value) return;
+      placeholderIndex = (placeholderIndex + 1) % CHAT_PLACEHOLDERS.length;
+      input.setAttribute("placeholder", CHAT_PLACEHOLDERS[placeholderIndex]);
+    }, 3000);
+
+    // Shared by the submit handler and every suggested-question chip, so a
+    // clicked chip behaves identically to typing the same text.
+    function processUserMessage(text) {
+      if (leadFlow.active) {
+        handleFlowStep(text);
+        return;
+      }
+
+      var lower = text.toLowerCase();
+      for (var li = 0; li < LEAD_INTENT_KEYWORDS.length; li++) {
+        if (lower.indexOf(LEAD_INTENT_KEYWORDS[li]) !== -1) {
+          startLeadFlow(null);
+          return;
+        }
+      }
+
+      var typing = addTyping();
+
+      askGemini(text).then(function (reply) {
+        typing.remove();
+        addBubble(reply, "bot");
+        addReactions(text);
+        chatHistory.push({ role: "user", text: text });
+        chatHistory.push({ role: "bot", text: reply });
+        chatHistory = chatHistory.slice(-MAX_HISTORY_TURNS * 2);
+        saveChatState();
+      }).catch(function () {
+        typing.remove();
+        var result = matchReply(text);
+        addBubble(result.reply, "bot");
+        if (!result.matched) logUnmatchedQuestion(text);
+        saveChatState();
+      });
+    }
 
     if (form) {
       form.addEventListener("submit", function (e) {
@@ -717,36 +822,7 @@
 
         addBubble(text, "user");
         input.value = "";
-
-        if (leadFlow.active) {
-          handleFlowStep(text);
-          return;
-        }
-
-        var lower = text.toLowerCase();
-        for (var li = 0; li < LEAD_INTENT_KEYWORDS.length; li++) {
-          if (lower.indexOf(LEAD_INTENT_KEYWORDS[li]) !== -1) {
-            startLeadFlow(null);
-            return;
-          }
-        }
-
-        var typing = addTyping();
-
-        askGemini(text).then(function (reply) {
-          typing.remove();
-          addBubble(reply, "bot");
-          chatHistory.push({ role: "user", text: text });
-          chatHistory.push({ role: "bot", text: reply });
-          chatHistory = chatHistory.slice(-MAX_HISTORY_TURNS * 2);
-          saveChatState();
-        }).catch(function () {
-          typing.remove();
-          var result = matchReply(text);
-          addBubble(result.reply, "bot");
-          if (!result.matched) logUnmatchedQuestion(text);
-          saveChatState();
-        });
+        processUserMessage(text);
       });
     }
   }

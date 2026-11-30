@@ -62,6 +62,16 @@ exports.handler = async function (event) {
     return { statusCode: 400, body: JSON.stringify({ error: "Empty message" }) };
   }
 
+  // Lets replies reference what's actually on screen (e.g. on pricing.html)
+  // instead of always being generic -- visitor-supplied, so only used to
+  // pick a label off a fixed map, never inserted into the prompt directly.
+  var PAGE_NAMES = {
+    "/": "Home", "/index.html": "Home", "/services.html": "Services",
+    "/pricing.html": "Pricing", "/portfolio.html": "Portfolio",
+    "/about.html": "About", "/contact.html": "Contact"
+  };
+  var pageName = PAGE_NAMES[(payload.page || "").toString()] || null;
+
   var history = Array.isArray(payload.history) ? payload.history.slice(-MAX_HISTORY_TURNS) : [];
   var contents = history
     .filter(function (turn) { return turn && turn.role && turn.text; })
@@ -97,8 +107,10 @@ exports.handler = async function (event) {
     return { statusCode: 500, body: JSON.stringify({ error: "No API keys configured" }) };
   }
 
+  var systemPrompt = SYSTEM_PROMPT + (pageName ? "\n\nThe visitor is currently viewing the " + pageName + " page." : "");
+
   var requestBody = JSON.stringify({
-    system_instruction: { parts: [{ text: SYSTEM_PROMPT }] },
+    system_instruction: { parts: [{ text: systemPrompt }] },
     contents: contents,
     generationConfig: { maxOutputTokens: MAX_OUTPUT_TOKENS, temperature: 0.4 }
   });
