@@ -42,6 +42,11 @@
   --shadow-sm: 0 4px 14px rgba(0, 0, 0, 0.35);
 }
 
+/* Brand duotone icons (Phosphor Icons, MIT licensed): two filled shapes per
+   icon, one in each brand color, instead of a plain single-color outline. */
+.icon-duo-bg { fill: var(--primary-2); }
+.icon-duo-fg { fill: var(--primary); }
+
 * { box-sizing: border-box; margin: 0; padding: 0; }
 
 html { scroll-behavior: smooth; }
