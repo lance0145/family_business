@@ -616,8 +616,7 @@
       try {
         localStorage.setItem(STORAGE_KEY, JSON.stringify({
           history: chatHistory,
-          leadFlow: leadFlow,
-          panelOpen: chatPanel.classList.contains("open")
+          leadFlow: leadFlow
         }));
       } catch (e) {}
     }
@@ -802,9 +801,6 @@
       if (saved.leadFlow && saved.leadFlow.active) {
         leadFlow = saved.leadFlow;
         rerenderCurrentFlowStep();
-      }
-      if (saved.panelOpen) {
-        chatPanel.classList.add("open");
       }
     })();
 
