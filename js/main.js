@@ -457,6 +457,10 @@
       shield: {
         bg: "M216,56v56c0,96-88,120-88,120S40,208,40,112V56a8,8,0,0,1,8-8H208A8,8,0,0,1,216,56Z",
         fg: "M208,40H48A16,16,0,0,0,32,56v56c0,52.72,25.52,84.67,46.93,102.19,23.06,18.86,46,25.26,47,25.53a8,8,0,0,0,4.2,0c1-.27,23.91-6.67,47-25.53C198.48,196.67,224,164.72,224,112V56A16,16,0,0,0,208,40Zm0,72c0,37.07-13.66,67.16-40.6,89.42A129.3,129.3,0,0,1,128,223.62a128.25,128.25,0,0,1-38.92-21.81C61.82,179.51,48,149.3,48,112l0-56,160,0ZM82.34,141.66a8,8,0,0,1,11.32-11.32L112,148.69l50.34-50.35a8,8,0,0,1,11.32,11.32l-56,56a8,8,0,0,1-11.32,0Z"
+      },
+      zap: {
+        bg: "M96,240l16-80L48,136,160,16,144,96l64,24Z",
+        fg: "M215.79,118.17a8,8,0,0,0-5-5.66L153.18,90.9l14.66-73.33a8,8,0,0,0-13.69-7l-112,120a8,8,0,0,0,3,13l57.63,21.61L88.16,238.43a8,8,0,0,0,13.69,7l112-120A8,8,0,0,0,215.79,118.17ZM109.37,214l10.47-52.38a8,8,0,0,0-5-9.06L62,132.71l84.62-90.66L136.16,94.43a8,8,0,0,0,5,9.06l52.8,19.8Z"
       }
     };
     function iconSvg(name) {
@@ -509,20 +513,69 @@
     }
 
     /*
-      Pricing-tier cards -- copy hand-synced from pricing.html and
-      chat.js's SYSTEM_PROMPT. If prices/tiers ever change, update all
-      three (this is the one deliberate tradeoff of rendering pricing
-      directly in the widget instead of only describing it in text).
+      Instant quote: a 2-question wizard built from plain nested callbacks,
+      not a persistent state object -- every step is button-only (no free
+      text to capture), so there's nothing that needs restoring across a
+      page reload the way the lead flow's typed answers do. The tier is
+      picked from a fixed decision table, never the LLM: Starter/Growth
+      have real fixed prices, so a visitor can get an exact number on the
+      spot; Enterprise is "custom pricing" by design and always falls
+      through to the normal lead flow instead.
     */
+    function promptInstantQuoteStep(message, options, onAnswer) {
+      addBubble(message, "bot");
+      addQuickReplies(options.concat(["Cancel"]), function (value) {
+        if (value === "Cancel") { addBubble("No problem — let me know if you'd like a quote later.", "bot"); return; }
+        onAnswer(value);
+      });
+    }
+
+    function startInstantQuote() {
+      promptInstantQuoteStep(
+        "Sure — a couple of quick questions. How many chatbots or automations do you need?",
+        ["Just 1", "2-3", "More than 3 / ongoing"],
+        function (automations) {
+          promptInstantQuoteStep(
+            "Got it. How many tools need to connect? (CRM, calendar, payment, etc.)",
+            ["1-2", "3 or more"],
+            function (integrations) {
+              var tierName = automations === "More than 3 / ongoing" ? "Enterprise"
+                : (automations === "Just 1" && integrations === "1-2") ? "Starter"
+                : "Growth";
+              showInstantQuoteResult(tierName);
+            });
+        });
+    }
+
+    function showInstantQuoteResult(tierName) {
+      if (tierName === "Enterprise") {
+        addBubble("That sounds like an Enterprise-scope project — pricing is custom based on your needs. Let's get you a tailored quote.", "bot");
+        startLeadFlow("Enterprise");
+        return;
+      }
+      var tier = PRICING_TIERS.filter(function (t) { return t.name === tierName; })[0];
+      addBubble("Based on what you shared, " + tier.name + " (" + tier.price + " " + tier.note + ") looks like the right fit — " + tier.blurb, "bot");
+      addQuickReplies(["Get this quote", "See all plans"], function (value) {
+        if (value === "Get this quote") { startLeadFlow(tier.name); } else { addPricingCards(); }
+      });
+    }
+
+    // Pricing-tier data -- hand-synced from pricing.html and chat.js's
+    // SYSTEM_PROMPT. If prices/tiers ever change, update all three (this
+    // is the one deliberate tradeoff of rendering pricing directly in the
+    // widget instead of only describing it in text). Shared by the pricing
+    // cards below and the instant-quote result, so there's only one JS copy.
+    var PRICING_TIERS = [
+      { name: "Starter", price: "$1,990", note: "one-time", blurb: "A single automation or chatbot to prove the value fast." },
+      { name: "Growth", price: "$6,490", note: "one-time", blurb: "For businesses ready to automate multiple workflows." },
+      { name: "Enterprise", price: "Custom", note: "", blurb: "Custom AI systems, ongoing partnership, and dedicated support." }
+    ];
+
     function addPricingCards() {
       var wrap = document.createElement("div");
       wrap.className = "bubble bot pricing-cards";
 
-      var tiers = [
-        { name: "Starter", price: "$1,990", note: "one-time", blurb: "A single automation or chatbot to prove the value fast." },
-        { name: "Growth", price: "$6,490", note: "one-time", blurb: "For businesses ready to automate multiple workflows." },
-        { name: "Enterprise", price: "Custom", note: "", blurb: "Custom AI systems, ongoing partnership, and dedicated support." }
-      ];
+      var tiers = PRICING_TIERS;
 
       for (var i = 0; i < tiers.length; i++) {
         (function (tier) {
@@ -781,8 +834,18 @@
     startOverActionBtn.innerHTML = iconSvg("rotate") + " Start over";
     startOverActionBtn.addEventListener("click", startOver);
 
+    var instantQuoteActionBtn = document.createElement("button");
+    instantQuoteActionBtn.type = "button";
+    instantQuoteActionBtn.className = "qa-btn";
+    instantQuoteActionBtn.innerHTML = iconSvg("zap") + " Instant Quote";
+    instantQuoteActionBtn.addEventListener("click", function () {
+      addBubble("Instant Quote", "user");
+      startInstantQuote();
+    });
+
     quickActionsBar.appendChild(pricingActionBtn);
     quickActionsBar.appendChild(quoteActionBtn);
+    quickActionsBar.appendChild(instantQuoteActionBtn);
     quickActionsBar.appendChild(startOverActionBtn);
     chatPanel.insertBefore(quickActionsBar, form);
 
