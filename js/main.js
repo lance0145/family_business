@@ -365,6 +365,12 @@
     var STORAGE_KEY = "intelliagent_chat_state";
     var EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
     var LEAD_INTENT_KEYWORDS = ["quote", "get started", "book a call", "sign me up", "leave my info"];
+    // Only a short, clearly-intentful message ("get me a quote") should jump
+    // straight into the lead flow. A longer descriptive question that merely
+    // mentions one of these words (e.g. "give me quotes for an AI chat that
+    // can also handle sales and orders") deserves a real answer from Gemini
+    // first, not to be hijacked before it's even read.
+    var LEAD_INTENT_MAX_LENGTH = 60;
 
     // Captured before any JS mutates the panel, so "Start over" can restore
     // the page's own hardcoded greeting bubble exactly as shipped.
@@ -711,6 +717,7 @@
           service: data.service,
           preferredTime: data.preferredTime,
           page: location.pathname,
+          history: chatHistory,
           hp: ""
         })
       }).then(function (res) {
@@ -829,11 +836,18 @@
         return;
       }
 
-      var lower = text.toLowerCase();
-      for (var li = 0; li < LEAD_INTENT_KEYWORDS.length; li++) {
-        if (lower.indexOf(LEAD_INTENT_KEYWORDS[li]) !== -1) {
-          startLeadFlow(null);
-          return;
+      if (text.length <= LEAD_INTENT_MAX_LENGTH) {
+        var lower = text.toLowerCase();
+        for (var li = 0; li < LEAD_INTENT_KEYWORDS.length; li++) {
+          if (lower.indexOf(LEAD_INTENT_KEYWORDS[li]) !== -1) {
+            // Record the message that triggered the flow -- otherwise the
+            // one line that actually explains what the visitor wants never
+            // makes it into chatHistory, and the lead notification's
+            // conversation transcript would start empty.
+            chatHistory.push({ role: "user", text: text });
+            startLeadFlow(null);
+            return;
+          }
         }
       }
 

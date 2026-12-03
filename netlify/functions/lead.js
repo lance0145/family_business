@@ -9,6 +9,8 @@
 
 var MAX_FIELD_LENGTH = 200;
 var NAME_MAX_LENGTH = 100;
+var MAX_HISTORY_TURNS = 20;
+var MAX_HISTORY_MESSAGE_LENGTH = 500;
 var EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 var NOTIFY_TO = "lance0143@gmail.com";
 var FROM_ADDRESS = "IntelliAgent Chat <leads@intelliagent.pro>";
@@ -59,6 +61,17 @@ exports.handler = async function (event) {
   var preferredTime = (payload.preferredTime || "").toString().trim().slice(0, MAX_FIELD_LENGTH) || "no preference given";
   var page = (payload.page || "").toString().trim().slice(0, MAX_FIELD_LENGTH);
 
+  // Full conversation leading up to the lead, so whoever follows up can see
+  // what the visitor actually asked for -- the 4 structured fields alone
+  // (especially when a visitor picks "Not sure yet") lose that context.
+  var history = Array.isArray(payload.history) ? payload.history.slice(-MAX_HISTORY_TURNS) : [];
+  var transcript = history
+    .filter(function (turn) { return turn && turn.role && turn.text; })
+    .map(function (turn) {
+      var who = turn.role === "bot" ? "Assistant" : "Visitor";
+      return who + ": " + String(turn.text).slice(0, MAX_HISTORY_MESSAGE_LENGTH);
+    });
+
   if (!name) return { statusCode: 400, body: JSON.stringify({ error: "Name is required" }) };
   if (!email || !EMAIL_RE.test(email)) return { statusCode: 400, body: JSON.stringify({ error: "Valid email is required" }) };
   if (!service) return { statusCode: 400, body: JSON.stringify({ error: "Service is required" }) };
@@ -93,6 +106,12 @@ exports.handler = async function (event) {
     "Page: " + escapeHtml(page || "(unknown)"),
     "</p>"
   ].join("\n");
+
+  if (transcript.length) {
+    textBody += "\n\n--- Conversation ---\n" + transcript.join("\n");
+    htmlBody += "<p><strong>Conversation:</strong></p><p>" +
+      transcript.map(escapeHtml).join("<br>") + "</p>";
+  }
 
   try {
     var res = await fetch("https://api.resend.com/emails", {
