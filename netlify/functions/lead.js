@@ -10,7 +10,7 @@
 var MAX_FIELD_LENGTH = 200;
 var NAME_MAX_LENGTH = 100;
 var EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-var NOTIFY_TO = "lance0145@gmail.com";
+var NOTIFY_TO = "lance0143@gmail.com";
 var FROM_ADDRESS = "IntelliAgent Chat <leads@intelliagent.pro>";
 
 // Best-effort only: resets on cold start, not shared across instances.

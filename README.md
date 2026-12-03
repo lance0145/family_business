@@ -31,7 +31,7 @@ robots.txt / sitemap.xml   Basic SEO files
 
 2. **Contact form — already wired up for Netlify**
    The form in `contact.html` validates client-side, then submits via `fetch()` to Netlify Forms (see `js/main.js`, "Contact form validation"). This **only works once deployed on Netlify** — Netlify detects the `data-netlify="true"` form at deploy time and starts collecting submissions automatically (viewable under Site settings → Forms). No third-party service or backend needed.
-   - **New submissions notification:** in the Netlify dashboard, go to Forms → your form → Settings, and add an email notification to `lance0145@gmail.com` so you're alerted per submission (Netlify doesn't email you by default).
+   - **New submissions notification:** in the Netlify dashboard, go to Forms → your form → Settings, and add an email notification to `lance0143@gmail.com` so you're alerted per submission (Netlify doesn't email you by default).
    - **If you deploy anywhere other than Netlify** (Vercel, GitHub Pages, Cloudflare Pages, cPanel), this fetch call won't work — swap it for a form backend like [Formspree](https://formspree.io)/[Getform](https://getform.io), or [EmailJS](https://www.emailjs.com/) for client-side sending, or a Next.js API route if you migrate.
 
 3. **Newsletter signup**
